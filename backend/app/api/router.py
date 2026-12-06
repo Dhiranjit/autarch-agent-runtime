@@ -9,8 +9,6 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
 from app.approval.manager import default_approval_manager
-from app.config import settings
-from app.core.llm_client import LLMClient
 from app.core.models import ApprovalStatus, TaskStatus, UserApprovalAction
 from app.db.database import async_session_maker, get_session
 from app.db.models import Approval, Task, Todo
@@ -38,11 +36,7 @@ class UpdateTodoRequest(BaseModel):
 
 def get_runtime() -> AgentRuntime:
     """Provide configured AgentRuntime."""
-    llm = LLMClient(
-        api_key=settings.open_router_api_key or "",
-        model=settings.model or "",
-    )
-    return AgentRuntime(llm_client=llm)
+    return AgentRuntime()
 
 
 async def _run_task_in_background(task_id: str, runtime: AgentRuntime) -> None:

@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import router as api_router
 from app.config import settings
+from app.core.llm_client import llm_client
 from app.db.database import init_db
 from app.runtime.context import default_memory_store
 
@@ -16,10 +17,11 @@ async def lifespan(app: FastAPI):
     await init_db()
     default_memory_store.ensure_files()
     yield
+    await llm_client.close()
 
 
 app = FastAPI(
-    title="Sovren Backend",
+    title="Autarch Backend",
     version="0.1.0",
     lifespan=lifespan,
 )

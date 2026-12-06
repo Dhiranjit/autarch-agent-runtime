@@ -1,2 +1,2 @@
-"""Sovren Application package."""
+"""Autarch Application package."""
 

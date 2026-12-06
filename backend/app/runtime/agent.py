@@ -6,7 +6,7 @@ from typing import Any
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.approval.manager import ApprovalManager, default_approval_manager
-from app.core.llm_client import LLMClient
+from app.core.llm_client import LLMClient, llm_client
 from app.core.models import ProposedToolCall, TaskStatus
 from app.db.models import Task
 from app.events.bus import default_event_bus
@@ -18,7 +18,7 @@ from app.tools.registry import Tool, to_openai_tools
 from app.tools.tools import ALL_TOOLS
 
 DEFAULT_ORCHESTRATOR_PROMPT = (
-    "You are Sovren, a personal AI orchestrator. "
+    "You are Autarch, a personal AI orchestrator. "
     "Use the provided tools and workflows to accomplish the user's request safely. "
     "Use `spawn_subagent` when you want an isolated read-only subagent to inspect or summarize information "
     "within a specific domain, while handling state mutations and approval-gated actions yourself. "
@@ -39,7 +39,7 @@ class AgentRuntime:
 
     def __init__(
         self,
-        llm_client: LLMClient,
+        llm_client: LLMClient = llm_client,
         tools: Sequence[Tool] | None = None,
         policy_engine: PolicyEngine | None = None,
         approval_manager: ApprovalManager = default_approval_manager,

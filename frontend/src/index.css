@@ -12,3 +12,15 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+.chat-textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 2.5lh;
+  max-block-size: 8lh;
+}
+
+.chat-scroll-target {
+  scroll-initial-target: nearest;
+}

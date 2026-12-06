@@ -4,8 +4,7 @@ import json
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
-from app.config import settings
-from app.core.llm_client import LLMClient
+from app.core.llm_client import LLMClient, llm_client
 from app.core.models import RiskLevel
 from app.quarantine.extractor import QuarantineExtractor, SanitizedEmail
 from app.runtime.workflow import END, StateGraph
@@ -81,7 +80,7 @@ def _apply_sanitized_metadata(
 
 
 def build_email_ingestion_workflow(
-    llm_client: LLMClient | None = None,
+    llm_client: LLMClient = llm_client,
     quarantine_extractor: QuarantineExtractor | None = None,
     email_provider: MockEmailProvider | None = None,
 ) -> StateGraph[EmailIngestionState]:
@@ -108,13 +107,8 @@ def build_email_ingestion_workflow(
             state.digests = []
             return state
 
-        active_llm = llm_client or LLMClient(
-            api_key=settings.open_router_api_key or "",
-            model=settings.model or "",
-        )
-
         payload = [e.model_dump() for e in state.sanitized_emails]
-        batch = await active_llm.parse_structured(
+        batch = await llm_client.parse_structured(
             messages=[
                 {
                     "role": "system",
@@ -152,7 +146,7 @@ def build_email_ingestion_workflow(
 
 
 def build_ingest_emails_tool(
-    llm_client: LLMClient | None = None,
+    llm_client: LLMClient = llm_client,
     quarantine_extractor: QuarantineExtractor | None = None,
     email_provider: MockEmailProvider | None = None,
 ) -> Tool:

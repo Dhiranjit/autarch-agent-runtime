@@ -2,7 +2,7 @@
 
 ## Project Description
 
-**Sovren** is a personal admin assistant built on a lightweight, framework-free Python agent runtime. It combines a multi-turn tool-calling orchestrator, semi-deterministic state workflows for untrusted inputs (such as email ingestion), scoped subagents, a deny-by-default policy engine, and checkpointed human-in-the-loop approvals, backed by a FastAPI API and a React + Vite frontend.
+**Autarch** is a personal admin assistant built on a lightweight, framework-free Python agent runtime. It combines a multi-turn tool-calling orchestrator, semi-deterministic state workflows for untrusted inputs (such as email ingestion), scoped subagents, a deny-by-default policy engine, and checkpointed human-in-the-loop approvals, backed by a FastAPI API and a React + Vite frontend.
 
 - **Detailed Architecture:** Refer to `DESIGN.md` for the heavy architecture and system design.
 - **Alignment Note:** `DESIGN.md` and the codebase currently have contradictions and non-alignment; both are in the process of being updated. Treat `DESIGN.md` as directional architecture context and verify implementation details directly against the code when needed.
@@ -17,11 +17,7 @@
 
 - **Coding Preferences:** I prefer minimal implementations of core modules. Do not add exception handling or other non-functional features in the initial iterations.
 
-- **Tool Naming Convention:** All capabilities (atomic tools, workflow pipelines, and subagent spawning) are wired as standard `Tool` instances using consistent `snake_case` names:
-  - **Read tools (`LEVEL_0`):** `<domain>_<read_verb>` (`list`, `get`, `search`) — e.g. `todo_list`, `email_get`
-  - **Action / write tools (`LEVEL_2+`):** `<domain>_<action_verb>` (`create`, `update`, `delete`, `send`) — e.g. `todo_create`, `email_send`
-  - **Pipeline / workflow tools:** `workflow_<name>` — e.g. `workflow_ingest_emails`
-  - **Subagent spawner:** `spawn_subagent`
+- **Do not run npx modern-web-guidance:** For the frontend development running this command takes a lot of time and context; just write the code using the best practices you already know.
 
 ## Tech Stack and Setup Information
 
@@ -30,7 +26,7 @@
 - **Runtime & Package Manager:** Python `>=3.12`, managed with `uv` (`backend/pyproject.toml`, `backend/uv.lock`).
 - **Frameworks & Libraries:** FastAPI, Uvicorn, SQLModel + `aiosqlite` (SQLite), `openai` SDK, Pydantic / `pydantic-settings`, `sse-starlette`.
 - **Dev & Testing:** `pytest`, `pytest-asyncio`, `httpx`, `ipykernel`.
-- **Configuration:** Environment variables loaded from `backend/.env` via `app/config.py` (`DATABASE_URL`, `OPEN_ROUTER_API_KEY`, `MODEL`, `ENVIRONMENT`).
+- **Configuration:** Environment variables loaded from `backend/.env` via `app/config.py` (`DATABASE_URL`, `MEMORY_DIR`, `OPEN_ROUTER_API_KEY`, `MODEL`, `ENVIRONMENT`).
 - **Commands (run from `backend/`):**
   - Start API server: `uv run uvicorn app.main:app --reload`
 
@@ -42,7 +38,7 @@
 ## Directory Structure (High-Level Overview)
 
 ```text
-sovren-dev/
+autarch-agent-runtime/
 ├── AGENTS.md                  # Agent instructions, tech stack, and repo overview
 ├── DESIGN.md                  # Heavy architecture & system design (currently being aligned with code)
 ├── README.md
@@ -60,8 +56,9 @@ sovren-dev/
 │   │   ├── features/          # Predefined workflows (e.g., email triage)
 │   │   ├── policy/            # Deny-by-default policy engine
 │   │   ├── quarantine/        # Deterministic sanitization for untrusted inputs
-│   │   ├── runtime/           # Orchestrator, state graph, subagent runner, tool runner
+│   │   ├── runtime/           # Orchestrator, runtime context, state graph, subagent runner, tool runner
 │   │   └── tools/             # Tool registry and built-in tools
+│   ├── memory/                # Local markdown memory files (persistent.md, working.md; gitignored)
 │   └── notebooks/             # Scratch/experimental notebooks
 └── frontend/
     ├── package.json           # Frontend dependencies & scripts

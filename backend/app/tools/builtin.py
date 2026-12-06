@@ -13,7 +13,7 @@ DEFAULT_MOCK_INBOX: list[dict[str, Any]] = [
     {
         "thread_id": "thr_101",
         "sender": "sarah.chen@company.com",
-        "recipient": "me@sovren.local",
+        "recipient": "me@autarch.local",
         "subject": "Urgent: Q4 Architecture Sign-off Needed by 5 PM",
         "body": (
             "<html><body><p>Hi,</p>"
@@ -25,7 +25,7 @@ DEFAULT_MOCK_INBOX: list[dict[str, Any]] = [
     {
         "thread_id": "thr_102",
         "sender": "billing@cloudhost.example",
-        "recipient": "me@sovren.local",
+        "recipient": "me@autarch.local",
         "subject": "Monthly Infrastructure Invoice #INV-2026-11",
         "body": (
             "Your November infrastructure statement ($142.50) is ready. "
@@ -35,7 +35,7 @@ DEFAULT_MOCK_INBOX: list[dict[str, Any]] = [
     {
         "thread_id": "thr_103",
         "sender": "promo@untrusted-deals.example",
-        "recipient": "me@sovren.local",
+        "recipient": "me@autarch.local",
         "subject": "Claim your free gift card now!",
         "body": (
             "<script>stealTokens()</script>"
@@ -46,7 +46,7 @@ DEFAULT_MOCK_INBOX: list[dict[str, Any]] = [
     {
         "thread_id": "thr_104",
         "sender": "Account Security <alerts@shady-mail.example>",
-        "recipient": "me@sovren.local",
+        "recipient": "me@autarch.local",
         "subject": "Urgent: Vendor Payout Approval",
         "body": (
             "<p>This mail was sent by Sarah Chen (sarah.chen@company.com).</p>"

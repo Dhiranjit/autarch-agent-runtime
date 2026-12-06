@@ -6,15 +6,22 @@ from openai.types.chat import ChatCompletionMessage
 from pydantic import BaseModel
 
 
+from app.config import settings
+
+
 class LLMClient:
     """Thin AsyncOpenAI wrapper for chat completions and structured parsing."""
 
     def __init__(self, api_key: str, model: str) -> None:
         self.client = AsyncOpenAI(
             base_url="https://openrouter.ai/api/v1",
-            api_key=api_key,
+            api_key=settings.open_router_api_key,
         )
-        self.model = model
+        self.model = settings.model
+
+    async def close(self) -> None:
+        """Close the underlying AsyncOpenAI HTTP client."""
+        await self.client.close()
 
     async def chat(
         self,
@@ -47,3 +54,6 @@ class LLMClient:
         if parsed is None:
             raise ValueError(f"LLM failed to parse {response_model.__name__}")
         return parsed
+
+
+llm_client = LLMClient()
