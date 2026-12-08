@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 from sqlmodel import desc, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -70,13 +71,22 @@ def _truncate(text: str, limit: int = 160) -> str:
     return single_line if len(single_line) <= limit else f"{single_line[:limit - 3]}..."
 
 
+def _ensure_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
 def _format_todos(todos: list[Todo]) -> str:
     if not todos:
         return "(none)"
     lines = []
     for todo in todos:
-        desc_suffix = f": {_truncate(todo.description)}" if todo.description else ""
-        lines.append(f"- [ ] {todo.title} (`{todo.id}`){desc_suffix}")
+        meta = [f"`{todo.id}`"]
+        if todo.remind_at is not None:
+            remind_str = _ensure_utc(todo.remind_at).strftime("%Y-%m-%d %H:%M UTC")
+            suffix = " reminded" if todo.reminded_at is not None else ""
+            meta.append(f"remind_at: {remind_str}{suffix}")
+        desc_suffix = f": {_truncate(todo.description, limit=400)}" if todo.description else ""
+        lines.append(f"- [ ] {todo.title} ({', '.join(meta)}){desc_suffix}")
     return "\n".join(lines)
 
 
@@ -119,10 +129,15 @@ async def build_dynamic_context(
     todo_limit: int = 20,
     approval_limit: int = 10,
     recent_task_limit: int = 5,
+    tz_name: str = "UTC",
 ) -> str:
     """Render live working memory, SQLite state, and current time."""
     working = memory_store.read("working") or "(empty)"
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now_utc = datetime.now(timezone.utc)
+    now_str = now_utc.strftime("%Y-%m-%d %H:%M UTC")
+    if tz_name and tz_name != "UTC":
+        local_str = now_utc.astimezone(ZoneInfo(tz_name)).strftime("%Y-%m-%d %H:%M")
+        now_str = f"{now_str} ({tz_name}: {local_str})"
 
     todos_res = await session.exec(
         select(Todo)
@@ -144,7 +159,7 @@ async def build_dynamic_context(
     return "\n".join([
         "# Runtime State",
         "",
-        "## Working Scratchpad (working.md)",
+        "## Current Status & Context (working.md)",
         working,
         "",
         "## Open Todos",
@@ -157,5 +172,5 @@ async def build_dynamic_context(
         _format_tasks(list(tasks_res.all())),
         "",
         "## Current Time",
-        now,
+        now_str,
     ])

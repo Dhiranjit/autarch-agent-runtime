@@ -12,12 +12,14 @@ from app.deps import build_container
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifespan handler to wire dependencies and initialize SQLite tables and memory files."""
+    """Lifespan handler to wire dependencies, initialize SQLite/memory, and run the scheduler."""
     await init_db()
     container = build_container(settings)
     container.memory_store.ensure_files()
+    container.scheduler.start()
     app.state.container = container
     yield
+    await container.scheduler.stop()
     await container.llm_client.close()
 
 

@@ -89,10 +89,11 @@ async def evaluate_and_run_tool_call(
     tool_call: ProposedToolCall,
     tools: Sequence[Tool],
     approval_manager: ApprovalManager,
+    tainted: bool = False,
 ) -> dict[str, Any]:
     """Evaluate a proposed tool call against policy; execute, deny, or request approval."""
     tool = get_tool(tools, tool_call.tool_name)
-    decision = evaluate_policy(tool_call, tool)
+    decision = evaluate_policy(tool_call, tool, tainted=tainted)
     risk_level = int(tool.risk_level) if tool else None
 
     if decision.action == PolicyAction.ALLOW:

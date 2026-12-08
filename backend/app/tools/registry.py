@@ -14,6 +14,7 @@ class Tool(BaseModel):
     parameters: type[BaseModel]
     risk_level: RiskLevel
     func: Callable[..., Any]
+    untrusted: bool = False
 
     model_config = {"arbitrary_types_allowed": True}
 

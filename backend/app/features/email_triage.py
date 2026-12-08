@@ -227,4 +227,5 @@ def build_ingest_emails_tool(
             "emails": [d.model_dump() for d in state.digests],
         },
         risk_level=RiskLevel.LEVEL_0,
+        untrusted=True,
     )

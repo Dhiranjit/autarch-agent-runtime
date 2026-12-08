@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     open_router_api_key: str
     model: str
     environment: str = "development"
+    timezone: str = "UTC"
+    scheduler_poll_seconds: int = 15
     
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

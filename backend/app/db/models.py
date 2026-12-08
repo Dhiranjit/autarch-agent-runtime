@@ -81,6 +81,29 @@ class Todo(SQLModel, table=True):
     title: str
     description: str = Field(default="")
     completed: bool = Field(default=False, index=True)
+    remind_at: datetime | None = Field(default=None, index=True)
+    reminded_at: datetime | None = Field(default=None)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+
+
+class Routine(SQLModel, table=True):
+    __tablename__ = "routines"
+
+    id: str = Field(
+        default_factory=lambda: f"routine_{uuid.uuid4().hex[:8]}",
+        primary_key=True,
+        index=True,
+    )
+    name: str
+    prompt: str
+    schedule_type: str = Field(default="cron")  # "cron" | "once"
+    cron_expr: str | None = Field(default=None)
+    timezone: str = Field(default="UTC")
+    enabled: bool = Field(default=True, index=True)
+    next_run_at: datetime | None = Field(default=None, index=True)
+    last_run_at: datetime | None = Field(default=None)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )

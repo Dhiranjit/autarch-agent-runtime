@@ -179,7 +179,10 @@ def build_spawn_subagent_tool(
             max_steps=max_steps,
             event_bus=event_bus,
         )
-        return await runner.run(instruction=instruction, context=context)
+        result = await runner.run(instruction=instruction, context=context)
+        if any(t.untrusted for t in scoped_tools):
+            result["untrusted"] = True
+        return result
 
     return Tool(
         name="spawn_subagent",

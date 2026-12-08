@@ -108,6 +108,7 @@ class StateGraph[StateT: BaseModel]:
         state_builder: Callable[..., StateT],
         output_extractor: Callable[[StateT], Any] | None = None,
         risk_level: RiskLevel = RiskLevel.LEVEL_0,
+        untrusted: bool = False,
     ) -> Tool:
         """Expose this StateGraph workflow as an individual named Tool for the Orchestrator."""
 
@@ -124,4 +125,5 @@ class StateGraph[StateT: BaseModel]:
             parameters=parameters,
             risk_level=risk_level,
             func=_run_workflow_tool,
+            untrusted=untrusted,
         )

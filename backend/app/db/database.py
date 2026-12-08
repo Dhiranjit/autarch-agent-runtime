@@ -1,7 +1,7 @@
 """Async SQLite database engine configuration with WAL mode."""
 
 from collections.abc import AsyncIterator
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -34,9 +34,15 @@ async_session_maker = async_sessionmaker(
 
 
 async def init_db() -> None:
-    """Initialize database tables."""
+    """Initialize database tables and add newly introduced columns on existing SQLite DBs."""
     async with engine.begin() as conn:
         await conn.run_sync(SQLModel.metadata.create_all)
+        res = await conn.execute(text("PRAGMA table_info(todos)"))
+        todo_cols = {row[1] for row in res.fetchall()}
+        if "remind_at" not in todo_cols:
+            await conn.execute(text("ALTER TABLE todos ADD COLUMN remind_at DATETIME"))
+        if "reminded_at" not in todo_cols:
+            await conn.execute(text("ALTER TABLE todos ADD COLUMN reminded_at DATETIME"))
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

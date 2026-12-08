@@ -9,7 +9,8 @@ from app.core.llm_client import LLMClient
 from app.events.bus import EventBus
 from app.runtime.agent import AgentRuntime
 from app.runtime.context import MemoryStore
-from app.tools.builtin import MockEmailProvider, TodoProvider
+from app.runtime.scheduler import BackgroundScheduler
+from app.tools.builtin import MockEmailProvider, RoutineProvider, TodoProvider
 from app.tools.registry import Tool
 from app.tools.tools import build_tools
 
@@ -22,6 +23,8 @@ class AppContainer:
     tools: list[Tool]
     approval_manager: ApprovalManager
     runtime: AgentRuntime
+    scheduler: BackgroundScheduler
+    default_timezone: str
 
 
 def build_container(app_settings: Settings = settings) -> AppContainer:
@@ -35,11 +38,13 @@ def build_container(app_settings: Settings = settings) -> AppContainer:
     memory_store = MemoryStore(memory_dir=app_settings.memory_dir)
     email_provider = MockEmailProvider()
     todo_provider = TodoProvider()
+    routine_provider = RoutineProvider(default_timezone=app_settings.timezone)
     tools = build_tools(
         llm_client=llm_client,
         memory_store=memory_store,
         email_provider=email_provider,
         todo_provider=todo_provider,
+        routine_provider=routine_provider,
         event_bus=event_bus,
     )
     approval_manager = ApprovalManager(event_bus=event_bus)
@@ -49,6 +54,12 @@ def build_container(app_settings: Settings = settings) -> AppContainer:
         approval_manager=approval_manager,
         memory_store=memory_store,
         event_bus=event_bus,
+        timezone_name=app_settings.timezone,
+    )
+    scheduler = BackgroundScheduler(
+        runtime=runtime,
+        event_bus=event_bus,
+        poll_seconds=app_settings.scheduler_poll_seconds,
     )
     return AppContainer(
         llm_client=llm_client,
@@ -57,6 +68,8 @@ def build_container(app_settings: Settings = settings) -> AppContainer:
         tools=tools,
         approval_manager=approval_manager,
         runtime=runtime,
+        scheduler=scheduler,
+        default_timezone=app_settings.timezone,
     )
 
 

@@ -29,7 +29,28 @@ from app.runtime.tool_runner import (
     execute_approved_tool_call,
     record_rejected_tool_call,
 )
-from app.tools.registry import Tool, to_openai_tools
+from app.tools.registry import Tool, get_tool, to_openai_tools
+
+
+def _is_task_tainted(
+    history: list[dict[str, Any]],
+    step_results: list[dict[str, Any]],
+    tools: Sequence[Tool],
+) -> bool:
+    """Return True if any executed tool result in this task ingested untrusted external data."""
+    outcomes = [
+        res
+        for entry in history
+        for res in entry.get("tool_results", [])
+    ] + step_results
+    for res in outcomes:
+        tool = get_tool(tools, str(res.get("tool_name", "")))
+        if tool is not None and tool.untrusted:
+            return True
+        output = res.get("output")
+        if isinstance(output, dict) and output.get("untrusted") is True:
+            return True
+    return False
 
 
 class AgentRuntime:
@@ -43,6 +64,7 @@ class AgentRuntime:
         event_bus: EventBus,
         max_steps: int = 8,
         system_prompt: str = ORCHESTRATOR_PROMPT,
+        timezone_name: str = "UTC",
     ) -> None:
         self.llm = llm_client
         self.tools: list[Tool] = list(tools)
@@ -51,6 +73,7 @@ class AgentRuntime:
         self.event_bus = event_bus
         self.max_steps = max_steps
         self.system_prompt = system_prompt
+        self.timezone_name = timezone_name
 
     async def run_task(self, session: AsyncSession, task: Task) -> Task:
         """Execute or resume the orchestrator tool-calling loop for a task."""
@@ -68,6 +91,7 @@ class AgentRuntime:
             session=session,
             memory_store=self.memory_store,
             current_task_id=task.id,
+            tz_name=self.timezone_name,
         )
 
         if not messages:
@@ -76,14 +100,19 @@ class AgentRuntime:
             task_input = safe_json_loads(task.context_json)
             user_content = (
                 task_input["prompt"]
-                if isinstance(task_input.get("prompt"), str) and len(task_input) == 1
+                if isinstance(task_input.get("prompt"), str)
                 else json.dumps(task_input)
+            )
+            request_heading = (
+                f"# Scheduled Routine ({task_input.get('routine_name', 'routine')})"
+                if task.source_type == "routine"
+                else "# User Request"
             )
             messages = [
                 {"role": "system", "content": system_content},
                 {
                     "role": "user",
-                    "content": f"{dynamic_context}\n\n# User Request\n{user_content}",
+                    "content": f"{dynamic_context}\n\n{request_heading}\n{user_content}",
                 },
             ]
         else:
@@ -159,6 +188,7 @@ class AgentRuntime:
                     ),
                     tools=self.tools,
                     approval_manager=self.approval_manager,
+                    tainted=_is_task_tainted(history, step_results, self.tools),
                 )
 
                 if outcome["status"] == "REQUIRE_APPROVAL":
