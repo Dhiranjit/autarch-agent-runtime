@@ -35,7 +35,7 @@ class UserApprovalAction(StrEnum):
 
 
 class PolicyAction(StrEnum):
-    ALLOW = "ALLOW"                       # Auto-approved (execute internally)
+    ALLOW = "ALLOW"                       # Auto-approved
     REQUIRE_APPROVAL = "REQUIRE_APPROVAL" # Needs human approval
     DENY = "DENY"
 

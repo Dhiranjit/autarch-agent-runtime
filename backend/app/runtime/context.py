@@ -1,4 +1,4 @@
-"""Markdown memory files and live SQLite context rendering for AgentRuntime."""
+"""Markdown memory files and static/dynamic runtime context rendering for AgentRuntime."""
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,12 +6,12 @@ from typing import Any, Literal
 from sqlmodel import desc, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.config import settings
 from app.core.models import ApprovalStatus
 from app.db.models import Approval, Task, Todo
 from app.runtime.state import safe_json_loads
 
 MemoryScope = Literal["persistent", "working"]
+MemoryWriteMode = Literal["append", "replace"]
 
 MEMORY_FILES: dict[MemoryScope, str] = {
     "persistent": "persistent.md",
@@ -22,8 +22,8 @@ MEMORY_FILES: dict[MemoryScope, str] = {
 class MemoryStore:
     """Plain markdown file store for persistent and working memory."""
 
-    def __init__(self, memory_dir: Path | None = None) -> None:
-        self.memory_dir = memory_dir or settings.memory_dir
+    def __init__(self, memory_dir: Path) -> None:
+        self.memory_dir = memory_dir
 
     def _path(self, scope: MemoryScope) -> Path:
         return self.memory_dir / MEMORY_FILES[scope]
@@ -39,11 +39,30 @@ class MemoryStore:
         self.ensure_files()
         return self._path(scope).read_text(encoding="utf-8").strip()
 
-    def write(self, scope: MemoryScope, content: str) -> dict[str, Any]:
+    def write(
+        self,
+        scope: MemoryScope,
+        content: str,
+        mode: MemoryWriteMode = "append",
+    ) -> dict[str, Any]:
         self.ensure_files()
         cleaned = content.strip()
-        self._path(scope).write_text(f"{cleaned}\n" if cleaned else "", encoding="utf-8")
-        return {"scope": scope, "status": "updated"}
+        if mode == "append":
+            existing = self.read(scope)
+            if existing and cleaned:
+                updated = f"{existing}\n{cleaned}"
+            else:
+                updated = existing or cleaned
+        else:
+            updated = cleaned
+
+        self._path(scope).write_text(f"{updated}\n" if updated else "", encoding="utf-8")
+        return {
+            "scope": scope,
+            "mode": mode,
+            "status": "updated",
+            "content": updated,
+        }
 
 
 def _truncate(text: str, limit: int = 160) -> str:
@@ -56,7 +75,7 @@ def _format_todos(todos: list[Todo]) -> str:
         return "(none)"
     lines = []
     for todo in todos:
-        desc_suffix = f": {todo.description}" if todo.description else ""
+        desc_suffix = f": {_truncate(todo.description)}" if todo.description else ""
         lines.append(f"- [ ] {todo.title} (`{todo.id}`){desc_suffix}")
     return "\n".join(lines)
 
@@ -65,7 +84,7 @@ def _format_approvals(approvals: list[Approval]) -> str:
     if not approvals:
         return "(none)"
     return "\n".join(
-        f"- `{a.tool_name}` (`{a.id}`, task `{a.task_id}`): {a.proposed_args_json}"
+        f"- `{a.tool_name}` (`{a.id}`, task `{a.task_id}`): {_truncate(a.proposed_args_json)}"
         for a in approvals
     )
 
@@ -84,28 +103,38 @@ def _format_tasks(tasks: list[Task]) -> str:
     return "\n".join(lines)
 
 
-async def build_runtime_context(
+def build_static_context(memory_store: MemoryStore) -> str:
+    """Render stable persistent memory placed once in the system message."""
+    persistent = memory_store.read("persistent") or "(empty)"
+    return "\n".join([
+        "# Persistent Memory (persistent.md)",
+        persistent,
+    ])
+
+
+async def build_dynamic_context(
     session: AsyncSession,
+    memory_store: MemoryStore,
     current_task_id: str | None = None,
-    memory_store: MemoryStore | None = None,
+    todo_limit: int = 20,
+    approval_limit: int = 10,
     recent_task_limit: int = 5,
 ) -> str:
-    """Assemble persistent/working markdown files and live SQLite state into one markdown block."""
-    store = memory_store or default_memory_store
+    """Render live working memory, SQLite state, and current time."""
+    working = memory_store.read("working") or "(empty)"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-
-    persistent = store.read("persistent") or "(empty)"
-    working = store.read("working") or "(empty)"
 
     todos_res = await session.exec(
         select(Todo)
         .where(Todo.completed == False)  # noqa: E712
         .order_by(desc(Todo.created_at))
+        .limit(todo_limit)
     )
     approvals_res = await session.exec(
         select(Approval)
         .where(Approval.status == ApprovalStatus.PENDING)
         .order_by(desc(Approval.created_at))
+        .limit(approval_limit)
     )
     tasks_stmt = select(Task).order_by(desc(Task.created_at)).limit(recent_task_limit)
     if current_task_id is not None:
@@ -113,28 +142,20 @@ async def build_runtime_context(
     tasks_res = await session.exec(tasks_stmt)
 
     return "\n".join([
-        "# Runtime Context",
-        "",
-        "## Current Time",
-        now,
-        "",
-        "## Persistent Memory (persistent.md)",
-        persistent,
+        "# Runtime State",
         "",
         "## Working Scratchpad (working.md)",
         working,
         "",
-        "## Live State",
-        "",
-        "### Open Todos",
+        "## Open Todos",
         _format_todos(list(todos_res.all())),
         "",
-        "### Pending Approvals",
+        "## Pending Approvals",
         _format_approvals(list(approvals_res.all())),
         "",
-        "### Recent Tasks",
+        "## Recent Tasks",
         _format_tasks(list(tasks_res.all())),
+        "",
+        "## Current Time",
+        now,
     ])
-
-
-default_memory_store = MemoryStore()

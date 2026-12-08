@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.core.models import RiskLevel
-from app.events.bus import default_event_bus
+from app.events.bus import EventBus
 from app.tools.registry import Tool
 
 END = "__end__"
@@ -18,9 +18,15 @@ type RouterFn[StateT: BaseModel] = Callable[[StateT], str]
 class StateGraph[StateT: BaseModel]:
     """Deterministic / conditional state machine for predefined modules (e.g. email_ingestion)."""
 
-    def __init__(self, name: str, state_cls: type[StateT]) -> None:
+    def __init__(
+        self,
+        name: str,
+        state_cls: type[StateT],
+        event_bus: EventBus | None = None,
+    ) -> None:
         self.name = name
         self.state_cls = state_cls
+        self.event_bus = event_bus
         self._nodes: dict[str, NodeFn[StateT]] = {}
         self._edges: dict[str, str] = {}
         self._conditional_edges: dict[str, RouterFn[StateT]] = {}
@@ -62,28 +68,30 @@ class StateGraph[StateT: BaseModel]:
         state = initial_state
 
         while current_node != END:
-            await default_event_bus.publish(
-                "workflow_step",
-                {
-                    "task_id": task_id,
-                    "workflow": self.name,
-                    "node": current_node,
-                    "status": "started",
-                },
-            )
+            if self.event_bus is not None:
+                await self.event_bus.publish(
+                    "workflow_step",
+                    {
+                        "task_id": task_id,
+                        "workflow": self.name,
+                        "node": current_node,
+                        "status": "started",
+                    },
+                )
 
             result = self._nodes[current_node](state)
             state = await result if inspect.isawaitable(result) else result
 
-            await default_event_bus.publish(
-                "workflow_step",
-                {
-                    "task_id": task_id,
-                    "workflow": self.name,
-                    "node": current_node,
-                    "status": "completed",
-                },
-            )
+            if self.event_bus is not None:
+                await self.event_bus.publish(
+                    "workflow_step",
+                    {
+                        "task_id": task_id,
+                        "workflow": self.name,
+                        "node": current_node,
+                        "status": "completed",
+                    },
+                )
 
             if current_node in self._conditional_edges:
                 current_node = self._conditional_edges[current_node](state)

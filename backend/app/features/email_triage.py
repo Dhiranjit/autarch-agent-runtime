@@ -1,15 +1,29 @@
 """Predefined email_ingestion StateGraph workflow with deterministic quarantine and sandboxed extraction."""
 
+from email.utils import parseaddr
 import json
 from typing import Any, Literal
 from pydantic import BaseModel, Field
 
-from app.core.llm_client import LLMClient, llm_client
+from app.core.llm_client import LLMClient
 from app.core.models import RiskLevel
-from app.quarantine.extractor import QuarantineExtractor, SanitizedEmail
+from app.events.bus import EventBus
+from app.quarantine.extractor import clean_raw_text, detect_injection_signals
 from app.runtime.workflow import END, StateGraph
-from app.tools.builtin import MockEmailProvider, mock_email_provider
+from app.tools.builtin import MockEmailProvider
 from app.tools.registry import Tool
+
+
+class SanitizedEmail(BaseModel):
+    sender: str
+    sender_name: str = ""
+    sender_email: str = ""
+    sender_domain: str = ""
+    recipient: str = ""
+    subject: str
+    clean_body: str
+    thread_id: str | None = None
+    injection_signals: list[str] = Field(default_factory=list)
 
 
 class EmailDigestItem(BaseModel):
@@ -56,6 +70,44 @@ class IngestEmailsArgs(BaseModel):
     model_config = {"extra": "ignore"}
 
 
+def parse_sender_fields(raw_sender: str) -> tuple[str, str, str, str]:
+    """Parse display sender, sender_name, sender_email, and sender_domain from header sender."""
+    raw_name, raw_addr = parseaddr(raw_sender)
+    name = clean_raw_text(raw_name)
+    addr = clean_raw_text(raw_addr).lower()
+
+    if "@" in addr:
+        local, _, domain = addr.rpartition("@")
+        if local and domain:
+            display = f"{name} <{addr}>" if name else addr
+            return display, name, addr, domain
+
+    cleaned = clean_raw_text(raw_sender)
+    return cleaned, name or cleaned, "", ""
+
+
+def sanitize_email(raw_payload: dict[str, Any]) -> SanitizedEmail:
+    """Normalize a raw email payload and detect prompt-injection signals."""
+    thread_id = clean_raw_text(str(raw_payload.get("thread_id") or "")) or None
+    sender, sender_name, sender_email, sender_domain = parse_sender_fields(
+        raw_payload.get("sender", "")
+    )
+    subject = clean_raw_text(raw_payload.get("subject", ""))
+    clean_body = clean_raw_text(raw_payload.get("body", ""))
+
+    return SanitizedEmail(
+        sender=sender,
+        sender_name=sender_name,
+        sender_email=sender_email,
+        sender_domain=sender_domain,
+        recipient=clean_raw_text(raw_payload.get("recipient", "")),
+        subject=subject,
+        clean_body=clean_body,
+        thread_id=thread_id,
+        injection_signals=detect_injection_signals(f"{subject} {clean_body}"),
+    )
+
+
 def _apply_sanitized_metadata(
     digests: list[EmailDigestItem],
     sanitized: list[SanitizedEmail],
@@ -80,25 +132,23 @@ def _apply_sanitized_metadata(
 
 
 def build_email_ingestion_workflow(
-    llm_client: LLMClient = llm_client,
-    quarantine_extractor: QuarantineExtractor | None = None,
-    email_provider: MockEmailProvider | None = None,
+    llm_client: LLMClient,
+    email_provider: MockEmailProvider,
+    event_bus: EventBus | None = None,
 ) -> StateGraph[EmailIngestionState]:
     """Build the 3-node semi-deterministic email_ingestion StateGraph."""
-    quarantine = quarantine_extractor or QuarantineExtractor()
-    provider = email_provider or mock_email_provider
 
     async def fetch_emails_node(state: EmailIngestionState) -> EmailIngestionState:
         state.raw_emails = (
             state.raw_emails[: state.max_emails]
             if state.raw_emails
-            else await provider.fetch_unread_emails(max_results=state.max_emails)
+            else await email_provider.fetch_unread_emails(max_results=state.max_emails)
         )
         return state
 
     def quarantine_sanitize_node(state: EmailIngestionState) -> EmailIngestionState:
         state.sanitized_emails = [
-            quarantine.extract_email(raw) for raw in state.raw_emails
+            sanitize_email(raw) for raw in state.raw_emails
         ]
         return state
 
@@ -133,7 +183,11 @@ def build_email_ingestion_workflow(
         state.digests = _apply_sanitized_metadata(batch.emails, state.sanitized_emails)
         return state
 
-    graph = StateGraph(name="email_ingestion", state_cls=EmailIngestionState)
+    graph = StateGraph(
+        name="email_ingestion",
+        state_cls=EmailIngestionState,
+        event_bus=event_bus,
+    )
     graph.add_node("fetch_emails", fetch_emails_node)
     graph.add_node("quarantine_sanitize", quarantine_sanitize_node)
     graph.add_node("extract_digest", extract_digest_node)
@@ -146,15 +200,15 @@ def build_email_ingestion_workflow(
 
 
 def build_ingest_emails_tool(
-    llm_client: LLMClient = llm_client,
-    quarantine_extractor: QuarantineExtractor | None = None,
-    email_provider: MockEmailProvider | None = None,
+    llm_client: LLMClient,
+    email_provider: MockEmailProvider,
+    event_bus: EventBus | None = None,
 ) -> Tool:
     """Create the named `workflow_ingest_emails` tool backed by the email_ingestion StateGraph."""
     workflow = build_email_ingestion_workflow(
         llm_client=llm_client,
-        quarantine_extractor=quarantine_extractor,
         email_provider=email_provider,
+        event_bus=event_bus,
     )
     return workflow.as_tool(
         name="workflow_ingest_emails",

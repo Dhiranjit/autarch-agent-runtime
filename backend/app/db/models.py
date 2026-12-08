@@ -19,6 +19,7 @@ class Task(SQLModel, table=True):
     status: TaskStatus = Field(default=TaskStatus.QUEUED, index=True)
     context_json: str = Field(default="{}")
     messages_json: str = Field(default="[]")
+    plan_json: str = Field(default="[]")
     result_json: str = Field(default="{}")
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)

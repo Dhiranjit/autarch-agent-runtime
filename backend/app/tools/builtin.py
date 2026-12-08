@@ -126,7 +126,3 @@ class TodoProvider:
             for t in todos
         ]
 
-
-# Global default instances for standard gateway execution
-mock_email_provider = MockEmailProvider()
-todo_provider = TodoProvider()

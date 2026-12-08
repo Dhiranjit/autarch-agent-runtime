@@ -8,13 +8,11 @@ from sqlmodel import desc, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sse_starlette.sse import EventSourceResponse
 
-from app.approval.manager import default_approval_manager
 from app.core.models import ApprovalStatus, TaskStatus, UserApprovalAction
 from app.db.database import async_session_maker, get_session
 from app.db.models import Approval, Task, Todo
-from app.events.bus import default_event_bus
+from app.deps import AppContainer, get_container
 from app.runtime.agent import AgentRuntime
-from app.tools.tools import ALL_TOOLS
 
 router = APIRouter(prefix="/api")
 
@@ -34,11 +32,6 @@ class UpdateTodoRequest(BaseModel):
     completed: bool
 
 
-def get_runtime() -> AgentRuntime:
-    """Provide configured AgentRuntime."""
-    return AgentRuntime()
-
-
 async def _run_task_in_background(task_id: str, runtime: AgentRuntime) -> None:
     async with async_session_maker() as session:
         task = await session.get(Task, task_id)
@@ -47,16 +40,16 @@ async def _run_task_in_background(task_id: str, runtime: AgentRuntime) -> None:
         await runtime.run_task(session=session, task=task)
 
 
-async def _resume_task_in_background(task_id: str, runtime: AgentRuntime) -> None:
+async def _process_approval_in_background(approval_id: str, runtime: AgentRuntime) -> None:
     async with async_session_maker() as session:
-        await runtime.resume_after_approval(session=session, task_id=task_id)
+        await runtime.process_resolved_approval(session=session, approval_id=approval_id)
 
 
 @router.post("/tasks")
 async def create_task(
     request: CreateTaskRequest,
     session: AsyncSession = Depends(get_session),
-    runtime: AgentRuntime = Depends(get_runtime),
+    container: AppContainer = Depends(get_container),
 ):
     """Create a task and start the Orchestrator loop in the background."""
     prompt = request.prompt.strip()
@@ -72,7 +65,7 @@ async def create_task(
     await session.commit()
     await session.refresh(task)
 
-    bg_task = asyncio.create_task(_run_task_in_background(task.id, runtime))
+    bg_task = asyncio.create_task(_run_task_in_background(task.id, container.runtime))
     _background_tasks.add(bg_task)
     bg_task.add_done_callback(_background_tasks.discard)
 
@@ -115,11 +108,11 @@ async def resolve_approval(
     approval_id: str,
     request: ResolveApprovalRequest,
     session: AsyncSession = Depends(get_session),
-    runtime: AgentRuntime = Depends(get_runtime),
+    container: AppContainer = Depends(get_container),
 ):
-    """Resolve a pending approval (APPROVE or REJECT) and resume the paused Orchestrator loop."""
+    """Mark a pending approval APPROVED/REJECTED and run tool execution + resume in the background."""
     try:
-        approval = await default_approval_manager.resolve_approval(
+        approval, changed = await container.approval_manager.mark_resolved(
             session=session,
             approval_id=approval_id,
             action=request.action,
@@ -128,9 +121,12 @@ async def resolve_approval(
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    bg_task = asyncio.create_task(_resume_task_in_background(approval.task_id, runtime))
-    _background_tasks.add(bg_task)
-    bg_task.add_done_callback(_background_tasks.discard)
+    if changed:
+        bg_task = asyncio.create_task(
+            _process_approval_in_background(approval.id, container.runtime)
+        )
+        _background_tasks.add(bg_task)
+        bg_task.add_done_callback(_background_tasks.discard)
 
     return {
         "approval_id": approval.id,
@@ -140,7 +136,7 @@ async def resolve_approval(
 
 
 @router.get("/tools")
-async def list_tools():
+async def list_tools(container: AppContainer = Depends(get_container)):
     """List registered tools and workflows available to the Orchestrator."""
     return [
         {
@@ -148,7 +144,7 @@ async def list_tools():
             "description": tool.description,
             "risk_level": int(tool.risk_level),
         }
-        for tool in ALL_TOOLS
+        for tool in container.tools
     ]
 
 
@@ -195,6 +191,6 @@ async def delete_todo(
 
 
 @router.get("/events")
-async def events_stream():
+async def events_stream(container: AppContainer = Depends(get_container)):
     """SSE endpoint for live real-time agent steps, workflow steps, approvals, and tool calls."""
-    return EventSourceResponse(default_event_bus.subscribe())
+    return EventSourceResponse(container.event_bus.subscribe())

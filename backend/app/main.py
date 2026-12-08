@@ -6,18 +6,19 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import router as api_router
 from app.config import settings
-from app.core.llm_client import llm_client
 from app.db.database import init_db
-from app.runtime.context import default_memory_store
+from app.deps import build_container
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Lifespan handler to initialize SQLite tables and memory files on startup."""
+    """Lifespan handler to wire dependencies and initialize SQLite tables and memory files."""
     await init_db()
-    default_memory_store.ensure_files()
+    container = build_container(settings)
+    container.memory_store.ensure_files()
+    app.state.container = container
     yield
-    await llm_client.close()
+    await container.llm_client.close()
 
 
 app = FastAPI(
@@ -46,4 +47,3 @@ async def health_check():
         "status": "ok",
         "model": settings.model,
     }
-

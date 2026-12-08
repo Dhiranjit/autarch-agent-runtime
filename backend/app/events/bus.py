@@ -38,7 +38,3 @@ class EventBus:
         finally:
             self._subscribers.discard(queue)
 
-
-# Global default EventBus instance
-default_event_bus = EventBus()
-
