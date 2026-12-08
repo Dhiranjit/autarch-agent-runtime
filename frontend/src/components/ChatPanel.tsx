@@ -7,8 +7,8 @@ import type {
   TaskStatus,
   UserApprovalAction,
 } from '../types'
-import { ApprovalCard, StatusBadge } from './shared'
-import { extractTaskPrompt, parseJson } from '../utils'
+import { ApprovalCard, MarkdownMessage, StatusBadge, TaskPlanCard } from './shared'
+import { extractTaskPrompt, parseJson, resolveTaskPlan } from '../utils'
 
 function describeLiveActivity(events: SSEEnvelope[], status: TaskStatus): string {
   for (let i = events.length - 1; i >= 0; i -= 1) {
@@ -138,6 +138,7 @@ export function ChatPanel({
           tasks.map((task) => {
             const taskResult = parseJson<TaskResultPayload>(task.result_json, {})
             const taskLiveEvents = eventsByTask[task.id] ?? []
+            const planSteps = resolveTaskPlan(task, taskLiveEvents)
             const pendingForTask = approvals.filter(
               (a) => a.task_id === task.id && a.status === 'PENDING'
             )
@@ -186,6 +187,8 @@ export function ChatPanel({
                       </button>
                     </div>
 
+                    <TaskPlanCard steps={planSteps} compact />
+
                     {(task.status === 'QUEUED' || task.status === 'EXECUTING') && (
                       <p className="text-sm text-zinc-400 m-0 font-mono animate-pulse">
                         {describeLiveActivity(taskLiveEvents, task.status)}
@@ -193,9 +196,9 @@ export function ChatPanel({
                     )}
 
                     {task.status === 'COMPLETED' && (
-                      <p className="text-sm text-zinc-100 m-0 whitespace-pre-wrap break-words leading-relaxed">
-                        {taskResult.message || '(Completed with no response text.)'}
-                      </p>
+                      <MarkdownMessage
+                        content={taskResult.message || '(Completed with no response text.)'}
+                      />
                     )}
 
                     {task.status === 'FAILED' && (

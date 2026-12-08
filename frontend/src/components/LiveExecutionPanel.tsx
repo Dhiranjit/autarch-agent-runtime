@@ -6,8 +6,8 @@ import type {
   TaskResultPayload,
   ToolInfo,
 } from '../types'
-import { StatusBadge } from './shared'
-import { extractTaskPrompt, parseJson } from '../utils'
+import { StatusBadge, TaskPlanCard } from './shared'
+import { extractTaskPrompt, parseJson, resolveTaskPlan } from '../utils'
 
 interface TimelineEvent {
   event_type: SSEEventType
@@ -58,6 +58,7 @@ interface LiveExecutionPanelProps {
 
 export function LiveExecutionPanel({ task, liveEvents, tools }: LiveExecutionPanelProps) {
   const persistedResult = task ? parseJson<TaskResultPayload>(task.result_json, {}) : {}
+  const planSteps = resolveTaskPlan(task, liveEvents)
   const timelineEvents: TimelineEvent[] =
     liveEvents.length > 0 ? liveEvents : stepsToTimelineEvents(persistedResult.steps ?? [])
 
@@ -80,6 +81,8 @@ export function LiveExecutionPanel({ task, liveEvents, tools }: LiveExecutionPan
         </div>
         {task && <StatusBadge status={task.status} />}
       </div>
+
+      <TaskPlanCard steps={planSteps} />
 
       {tools.length > 0 && (
         <div className="space-y-1.5">
@@ -193,6 +196,13 @@ export function LiveExecutionPanel({ task, liveEvents, tools }: LiveExecutionPan
                   {ev.event_type === 'task_updated' && (
                     <div className="text-zinc-300 font-mono">
                       Task status → {String(ev.payload.status)}
+                    </div>
+                  )}
+
+                  {ev.event_type === 'task_plan_updated' && (
+                    <div className="text-indigo-300 font-mono">
+                      Plan updated ({Array.isArray(ev.payload.steps) ? ev.payload.steps.length : 0}{' '}
+                      steps)
                     </div>
                   )}
                 </li>

@@ -1,6 +1,7 @@
 import type {
   Approval,
   ApprovalStatus,
+  Routine,
   SSEEnvelope,
   SSEEventType,
   Task,
@@ -89,6 +90,32 @@ export async function deleteTodo(todoId: string): Promise<void> {
   if (!res.ok) throw new Error(`Failed to delete todo: ${res.statusText}`)
 }
 
+export async function getRoutines(limit = 50): Promise<Routine[]> {
+  const res = await fetch(`${API_BASE}/routines?limit=${limit}`)
+  if (!res.ok) throw new Error(`Failed to fetch routines: ${res.statusText}`)
+  return res.json()
+}
+
+export async function updateRoutine(
+  routineId: string,
+  payload: Partial<Pick<Routine, 'enabled' | 'name' | 'prompt' | 'cron_expr' | 'timezone'>>
+): Promise<Routine> {
+  const res = await fetch(`${API_BASE}/routines/${routineId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error(`Failed to update routine: ${res.statusText}`)
+  return res.json()
+}
+
+export async function deleteRoutine(routineId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/routines/${routineId}`, {
+    method: 'DELETE',
+  })
+  if (!res.ok) throw new Error(`Failed to delete routine: ${res.statusText}`)
+}
+
 export function subscribeSSE(
   onEvent: (event: SSEEnvelope) => void,
   onStatusChange?: (status: 'connected' | 'connecting' | 'disconnected') => void
@@ -113,6 +140,7 @@ export function subscribeSSE(
 
   const namedEvents: SSEEventType[] = [
     'task_updated',
+    'task_plan_updated',
     'agent_step',
     'workflow_step',
     'subagent_step',
@@ -120,6 +148,8 @@ export function subscribeSSE(
     'tool_result',
     'approval_requested',
     'approval_resolved',
+    'reminder_due',
+    'routine_triggered',
   ]
   for (const eventType of namedEvents) {
     eventSource.addEventListener(eventType, (e: MessageEvent) => {

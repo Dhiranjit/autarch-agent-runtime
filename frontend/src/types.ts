@@ -9,12 +9,20 @@ export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export type UserApprovalAction = 'APPROVE' | 'REJECT'
 
+export type PlanStepStatus = 'pending' | 'in_progress' | 'done' | 'failed'
+
+export interface PlanStep {
+  title: string
+  status: PlanStepStatus
+}
+
 export interface Task {
   id: string
   source_type: string
   status: TaskStatus
   context_json: string
   messages_json?: string
+  plan_json?: string
   result_json: string
   created_at: string
   updated_at: string
@@ -43,7 +51,30 @@ export interface Todo {
   title: string
   description: string
   completed: boolean
+  remind_at: string | null
+  reminded_at: string | null
   created_at: string
+}
+
+export interface Routine {
+  id: string
+  name: string
+  prompt: string
+  schedule_type: 'cron' | 'once'
+  cron_expr: string | null
+  timezone: string
+  enabled: boolean
+  next_run_at: string | null
+  last_run_at: string | null
+  created_at: string
+}
+
+export interface ReminderNotification {
+  todo_id: string
+  title: string
+  description: string
+  remind_at: string | null
+  reminded_at: string | null
 }
 
 export interface ToolResultRecord {
@@ -69,6 +100,7 @@ export interface TaskResultPayload {
 
 export type SSEEventType =
   | 'task_updated'
+  | 'task_plan_updated'
   | 'agent_step'
   | 'workflow_step'
   | 'subagent_step'
@@ -76,6 +108,8 @@ export type SSEEventType =
   | 'tool_result'
   | 'approval_requested'
   | 'approval_resolved'
+  | 'reminder_due'
+  | 'routine_triggered'
 
 export interface SSEEnvelope {
   event_type: SSEEventType

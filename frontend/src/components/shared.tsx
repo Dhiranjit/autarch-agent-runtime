@@ -1,5 +1,101 @@
-import type { Approval, TaskStatus, UserApprovalAction } from '../types'
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import type { Approval, PlanStep, PlanStepStatus, TaskStatus, UserApprovalAction } from '../types'
 import { parseJson } from '../utils'
+
+export function MarkdownMessage({ content }: { content: string }) {
+  return (
+    <div className="markdown-body text-sm text-zinc-100 break-words leading-relaxed">
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          a: ({ ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+        }}
+      >
+        {content}
+      </Markdown>
+    </div>
+  )
+}
+
+const PLAN_STATUS_STYLE: Record<
+  PlanStepStatus,
+  { icon: string; iconClass: string; textClass: string; label: string }
+> = {
+  pending: {
+    icon: '○',
+    iconClass: 'text-zinc-500',
+    textClass: 'text-zinc-400',
+    label: 'pending',
+  },
+  in_progress: {
+    icon: '●',
+    iconClass: 'text-indigo-400 animate-pulse',
+    textClass: 'text-zinc-100 font-medium',
+    label: 'in progress',
+  },
+  done: {
+    icon: '✓',
+    iconClass: 'text-emerald-400',
+    textClass: 'text-zinc-400 line-through',
+    label: 'done',
+  },
+  failed: {
+    icon: '✕',
+    iconClass: 'text-rose-400',
+    textClass: 'text-rose-300',
+    label: 'failed',
+  },
+}
+
+export function TaskPlanCard({
+  steps,
+  compact = false,
+}: {
+  steps: PlanStep[]
+  compact?: boolean
+}) {
+  if (steps.length === 0) return null
+  const doneCount = steps.filter((s) => s.status === 'done').length
+
+  return (
+    <div
+      role="region"
+      aria-label="In-task plan"
+      className={
+        compact
+          ? 'rounded-lg bg-zinc-900/70 border border-zinc-800/90 px-3 py-2 space-y-1.5'
+          : 'rounded-lg bg-zinc-950/80 border border-zinc-800 p-3 space-y-2'
+      }
+    >
+      <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+        <span className="uppercase tracking-wider text-zinc-400">Task Plan</span>
+        <span className="text-zinc-500">
+          {doneCount}/{steps.length} done
+        </span>
+      </div>
+      <ol role="list" className="space-y-1 list-none p-0 m-0">
+        {steps.map((step, idx) => {
+          const style = PLAN_STATUS_STYLE[step.status] ?? PLAN_STATUS_STYLE.pending
+          return (
+            <li key={`${idx}-${step.title}`} className="flex items-start gap-2 text-xs">
+              <span
+                aria-hidden="true"
+                className={`font-mono text-[11px] leading-4 shrink-0 ${style.iconClass}`}
+              >
+                {style.icon}
+              </span>
+              <span className={`min-w-0 break-words leading-4 ${style.textClass}`}>
+                {step.title}
+                <span className="sr-only"> ({style.label})</span>
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
 
 export function StatusBadge({ status }: { status: TaskStatus }) {
   const styles: Record<TaskStatus, string> = {

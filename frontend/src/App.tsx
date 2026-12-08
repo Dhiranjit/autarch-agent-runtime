@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createTask,
+  deleteRoutine,
   deleteTodo,
   getApprovals,
+  getRoutines,
   getTasks,
   getTodos,
   getTools,
   resolveApproval,
   subscribeSSE,
+  updateRoutine,
   updateTodo,
 } from './api'
 import { ChatPanel } from './components/ChatPanel'
 import { LiveExecutionPanel } from './components/LiveExecutionPanel'
-import { ApprovalsPanel, TodoListPanel } from './components/StatePanels'
+import { ApprovalsPanel, RoutinesPanel, TodoListPanel } from './components/StatePanels'
 import type {
   Approval,
+  ReminderNotification,
+  Routine,
   SSEEnvelope,
   Task,
   Todo,
@@ -22,11 +27,21 @@ import type {
   UserApprovalAction,
 } from './types'
 
-type InspectorTab = 'execution' | 'todos' | 'approvals'
+type InspectorTab = 'execution' | 'todos' | 'routines' | 'approvals'
+
+const STATE_MUTATING_TOOLS = new Set([
+  'todo_create',
+  'todo_update',
+  'routine_create',
+  'routine_update',
+  'routine_delete',
+])
 
 export function App() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [todos, setTodos] = useState<Todo[]>([])
+  const [routines, setRoutines] = useState<Routine[]>([])
+  const [reminders, setReminders] = useState<ReminderNotification[]>([])
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [resolvingId, setResolvingId] = useState<string | null>(null)
   const [tools, setTools] = useState<ToolInfo[]>([])
@@ -42,14 +57,16 @@ export function App() {
 
   const refreshState = useCallback(async () => {
     try {
-      const [taskList, pendingApprovals, todoList] = await Promise.all([
+      const [taskList, pendingApprovals, todoList, routineList] = await Promise.all([
         getTasks(50),
         getApprovals('PENDING', 30).catch(() => [] as Approval[]),
         getTodos(50).catch(() => [] as Todo[]),
+        getRoutines(50).catch(() => [] as Routine[]),
       ])
       setTasks(taskList)
       setApprovals(pendingApprovals)
       setTodos(todoList)
+      setRoutines(routineList)
       setSelectedTaskId((current) => current ?? taskList[0]?.id ?? null)
     } catch (err) {
       console.error('Failed to refresh state', err)
@@ -60,11 +77,12 @@ export function App() {
     let mounted = true
     const init = async () => {
       try {
-        const [taskList, pendingApprovals, toolList, todoList] = await Promise.all([
+        const [taskList, pendingApprovals, toolList, todoList, routineList] = await Promise.all([
           getTasks(50),
           getApprovals('PENDING', 30).catch(() => [] as Approval[]),
           getTools().catch(() => [] as ToolInfo[]),
           getTodos(50).catch(() => [] as Todo[]),
+          getRoutines(50).catch(() => [] as Routine[]),
         ])
         if (!mounted) return
         setTasks(taskList)
@@ -72,6 +90,7 @@ export function App() {
         setSelectedTaskId((current) => current ?? taskList[0]?.id ?? null)
         setTools(toolList)
         setTodos(todoList)
+        setRoutines(routineList)
       } catch (err) {
         console.error('Failed to load initial state', err)
       }
@@ -87,11 +106,39 @@ export function App() {
             [taskId]: [...(prev[taskId] ?? []), event],
           }))
         }
+        if (event.event_type === 'reminder_due') {
+          const todoId = String(event.payload.todo_id ?? '')
+          const title = String(event.payload.title ?? 'Reminder')
+          const description = String(event.payload.description ?? '')
+          const remindAt =
+            typeof event.payload.remind_at === 'string' ? event.payload.remind_at : null
+          const remindedAt =
+            typeof event.payload.reminded_at === 'string' ? event.payload.reminded_at : null
+          setReminders((prev) =>
+            prev.some((r) => r.todo_id === todoId)
+              ? prev
+              : [
+                  {
+                    todo_id: todoId,
+                    title,
+                    description,
+                    remind_at: remindAt,
+                    reminded_at: remindedAt,
+                  },
+                  ...prev,
+                ]
+          )
+          void refreshState()
+          return
+        }
         if (
           event.event_type === 'task_updated' ||
           event.event_type === 'approval_requested' ||
           event.event_type === 'approval_resolved' ||
-          (event.event_type === 'tool_result' && event.payload.tool_name === 'todo_create')
+          event.event_type === 'routine_triggered' ||
+          (event.event_type === 'tool_result' &&
+            typeof event.payload.tool_name === 'string' &&
+            STATE_MUTATING_TOOLS.has(event.payload.tool_name))
         ) {
           void refreshState()
         }
@@ -154,8 +201,27 @@ export function App() {
     try {
       await deleteTodo(todoId)
       setTodos((prev) => prev.filter((t) => t.id !== todoId))
+      setReminders((prev) => prev.filter((r) => r.todo_id !== todoId))
     } catch (err) {
       console.error('Failed to delete todo', err)
+    }
+  }
+
+  const handleToggleRoutine = async (routine: Routine) => {
+    try {
+      const updated = await updateRoutine(routine.id, { enabled: !routine.enabled })
+      setRoutines((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+    } catch (err) {
+      console.error('Failed to toggle routine', err)
+    }
+  }
+
+  const handleDeleteRoutine = async (routineId: string) => {
+    try {
+      await deleteRoutine(routineId)
+      setRoutines((prev) => prev.filter((r) => r.id !== routineId))
+    } catch (err) {
+      console.error('Failed to delete routine', err)
     }
   }
 
@@ -167,6 +233,7 @@ export function App() {
   const chronologicalTasks = useMemo(() => [...tasks].reverse(), [tasks])
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) ?? tasks[0] ?? null
   const openTodoCount = todos.filter((t) => !t.completed).length
+  const activeRoutineCount = routines.filter((r) => r.enabled).length
 
   return (
     <div className="h-screen bg-[#090a0f] text-zinc-100 flex flex-col overflow-hidden font-sans">
@@ -213,6 +280,42 @@ export function App() {
           </div>
         </div>
       </header>
+
+      {reminders.length > 0 && (
+        <div
+          role="region"
+          aria-label="Due reminders"
+          aria-live="polite"
+          className="border-b border-amber-800/60 bg-amber-950/40 px-5 py-2 space-y-1.5 shrink-0"
+        >
+          {reminders.map((reminder) => (
+            <div
+              key={reminder.todo_id}
+              className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs"
+            >
+              <div className="min-w-0 flex items-center gap-2">
+                <span className="font-mono uppercase text-[10px] px-1.5 py-0.5 rounded bg-amber-900/70 text-amber-200 border border-amber-700/60 shrink-0">
+                  Reminder
+                </span>
+                <span className="font-medium text-amber-100 truncate">{reminder.title}</span>
+                {reminder.description && (
+                  <span className="text-amber-200/80 truncate">— {reminder.description}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label={`Dismiss reminder "${reminder.title}"`}
+                onClick={() =>
+                  setReminders((prev) => prev.filter((r) => r.todo_id !== reminder.todo_id))
+                }
+                className="text-amber-300 hover:text-amber-100 px-1.5 py-0.5 cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <main className="flex-1 min-h-0 max-w-7xl w-full mx-auto p-4 lg:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 overflow-hidden">
         <ChatPanel
@@ -269,6 +372,20 @@ export function App() {
             <button
               type="button"
               role="tab"
+              aria-selected={activeTab === 'routines'}
+              onClick={() => setActiveTab('routines')}
+              className={`px-3 py-2 text-xs font-medium rounded-t-lg border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeTab === 'routines'
+                  ? 'border-indigo-500 text-zinc-100 bg-zinc-950/60'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <span>Routines</span>
+              <span className="text-[11px] font-mono text-zinc-400">({activeRoutineCount})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={activeTab === 'approvals'}
               onClick={() => setActiveTab('approvals')}
               className={`px-3 py-2 text-xs font-medium rounded-t-lg border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
@@ -302,6 +419,14 @@ export function App() {
                 todos={todos}
                 onToggle={(todo) => void handleToggleTodo(todo)}
                 onDelete={(id) => void handleDeleteTodo(id)}
+              />
+            )}
+
+            {activeTab === 'routines' && (
+              <RoutinesPanel
+                routines={routines}
+                onToggle={(routine) => void handleToggleRoutine(routine)}
+                onDelete={(id) => void handleDeleteRoutine(id)}
               />
             )}
 
