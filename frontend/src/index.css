@@ -24,3 +24,124 @@ body {
 .chat-scroll-target {
   scroll-initial-target: nearest;
 }
+
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body p {
+  margin: 0.5rem 0;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5rem 0;
+  padding-left: 1.25rem;
+}
+
+.markdown-body ul {
+  list-style-type: disc;
+}
+
+.markdown-body ol {
+  list-style-type: decimal;
+}
+
+.markdown-body li {
+  margin: 0.2rem 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  font-weight: 600;
+  color: #f4f4f5;
+  margin: 0.75rem 0 0.35rem;
+}
+
+.markdown-body h1 {
+  font-size: 1.05rem;
+}
+
+.markdown-body h2 {
+  font-size: 0.975rem;
+}
+
+.markdown-body h3,
+.markdown-body h4 {
+  font-size: 0.9rem;
+}
+
+.markdown-body strong {
+  color: #fafafa;
+  font-weight: 600;
+}
+
+.markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+  background-color: rgb(39 39 42 / 0.9);
+  color: #c7d2fe;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+}
+
+.markdown-body pre {
+  margin: 0.5rem 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.5rem;
+  background-color: rgb(24 24 27 / 0.95);
+  border: 1px solid rgb(39 39 42);
+  overflow-x: auto;
+}
+
+.markdown-body pre code {
+  background-color: transparent;
+  color: #e4e4e7;
+  padding: 0;
+  font-size: 0.78rem;
+}
+
+.markdown-body blockquote {
+  margin: 0.5rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid rgb(99 102 241 / 0.6);
+  color: #a1a1aa;
+}
+
+.markdown-body a {
+  color: #818cf8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  font-size: 0.8rem;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid rgb(39 39 42);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+}
+
+.markdown-body th {
+  background-color: rgb(24 24 27 / 0.8);
+  color: #f4f4f5;
+  font-weight: 600;
+}
+
+.markdown-body hr {
+  border: 0;
+  border-top: 1px solid rgb(39 39 42);
+  margin: 0.75rem 0;
+}
